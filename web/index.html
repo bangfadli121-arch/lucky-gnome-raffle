@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lucky Gnome Raffle — Gnome Tavern Hackathon</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; background: #fdf8ef; }
+  h1 { font-size: 1.8rem; margin-bottom: 0; }
+  .sub { color: #666; margin-top: .2rem; }
+  .card { background: #fff; border: 1px solid #e5dcc3; border-radius: 12px; padding: 1rem 1.2rem; margin: 1rem 0; }
+  .big { font-size: 2rem; font-weight: 700; }
+  .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: .5rem; margin-top: .5rem; }
+  .ticket { border: 1px solid #ddd; border-radius: 8px; padding: .5rem; font-size: .75rem; text-align: center; word-break: break-all; min-height: 3.2rem; }
+  .ticket.full { background: #e8f5e9; border-color: #81c784; }
+  .ticket.empty { background: #fafafa; color: #999; }
+  code, pre { background: #f4f4f4; border-radius: 6px; }
+  code { padding: .1rem .3rem; font-size: .85em; }
+  pre { padding: .8rem; overflow-x: auto; font-size: .8rem; position: relative; }
+  button { cursor: pointer; border: 1px solid #999; background: #fff; border-radius: 6px; padding: .35rem .7rem; }
+  button:hover { background: #eee; }
+  .copy { float: right; font-size: .75rem; }
+  #status { font-size: .85rem; color: #666; }
+  a { color: #2a6f2a; }
+</style>
+</head>
+<body>
+<h1>🍻 Lucky Gnome Raffle</h1>
+<p class="sub">A tavern raffle on Gno.land (Onyx testnet) — built for the Gnome Tavern Hackathon. One ticket = 1 GNOT. 10 tickets fill a round, then anyone calls <code>Draw</code> and the winner takes the whole 10 GNOT pot.</p>
+
+<div class="card">
+  <div id="status">Loading live state from the Onyx testnet…</div>
+  <p>Round: <span class="big" id="round">–</span> &nbsp;·&nbsp; Tickets: <span class="big" id="sold">–</span>/10 &nbsp;·&nbsp; Pot: <span class="big" id="pot">–</span></p>
+  <p id="stateLine">–</p>
+  <div class="grid" id="ticketGrid"></div>
+  <p><button id="refreshBtn">Refresh</button> <span id="updated"></span></p>
+</div>
+
+<div class="card">
+  <h2>Past winners</h2>
+  <div id="winners">Loading…</div>
+</div>
+
+<div class="card">
+  <h2>How to play (testnet)</h2>
+  <p>1. Get test GNOT from the faucet: <a href="https://faucet.gno.land/" target="_blank" rel="noopener">faucet.gno.land</a> (Onyx Faucet, 100 GNOT).</p>
+  <p>2. Buy a ticket (exactly 1 GNOT):</p>
+  <pre id="cmdBuy">gnokey maketx call -pkgpath "gno.land/r/g17l9srpekuwd9qr9lju75wdl53at59320gxen7r/raffle" -func BuyTicket -send 1000000ugnot -gas-fee 5000ugnot -gas-wanted 5000000 -chainid onyx-1 -remote https://rpc.latest.testnets.gno.land:443</pre>
+  <p><button class="copyBtn" data-target="cmdBuy">Copy</button> 3. When the round is full (10/10), anyone draws:</p>
+  <pre id="cmdDraw">gnokey maketx call -pkgpath "gno.land/r/g17l9srpekuwd9qr9lju75wdl53at59320gxen7r/raffle" -func Draw -gas-fee 5000ugnot -gas-wanted 5000000 -chainid onyx-1 -remote https://rpc.latest.testnets.gno.land:443</pre>
+  <p><button class="copyBtn" data-target="cmdDraw">Copy</button> Changed your mind before the round fills? Refund your ticket:</p>
+  <pre id="cmdRefund">gnokey maketx call -pkgpath "gno.land/r/g17l9srpekuwd9qr9lju75wdl53at59320gxen7r/raffle" -func Refund -gas-fee 5000ugnot -gas-wanted 5000000 -chainid onyx-1 -remote https://rpc.latest.testnets.gno.land:443</pre>
+  <p><button class="copyBtn" data-target="cmdRefund">Copy</button></p>
+  <p>Realm on-chain: <a href="https://latest.testnets.gno.land/r/g17l9srpekuwd9qr9lju75wdl53at59320gxen7r/raffle" target="_blank" rel="noopener">gno.land/r/g17l9srpekuwd9qr9lju75wdl53at59320gxen7r/raffle</a><br>
+  Rules: 1 ticket per address per round. The winner is picked from the block height locked in when the 10th ticket landed — fixed before anyone calls Draw. Full rules and audit notes in the repo README.</p>
+</div>
+
+<script>
+const RPC = "https://rpc.latest.testnets.gno.land:443";
+const PKG = "gno.land/r/g17l9srpekuwd9qr9lju75wdl53at59320gxen7r/raffle";
+const b64 = s => btoa(unescape(encodeURIComponent(s)));
+
+async function rpcQuery(path, dataStr) {
+  const res = await fetch(RPC, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "abci_query",
+      params: { path, data: b64(dataStr), height: "0", prove: false } }),
+  });
+  const j = await res.json();
+  const b64data = j.result && j.result.response && j.result.response.ResponseBase && j.result.response.ResponseBase.Data;
+  if (!b64data) throw new Error("empty response from testnet RPC");
+  const bytes = Uint8Array.from(atob(b64data), c => c.charCodeAt(0));
+  return new TextDecoder("utf-8").decode(bytes);
+}
+
+async function refresh() {
+  const st = document.getElementById("status");
+  try {
+    st.textContent = "Loading live state from the Onyx testnet…";
+    const [render, round, sold] = await Promise.all([
+      rpcQuery("vm/qrender", PKG + ":"),
+      rpcQuery("vm/qeval", PKG + ".GetRound()"),
+      rpcQuery("vm/qeval", PKG + ".TicketsSold()"),
+    ]);
+    const roundN = parseInt((round.match(/\((-?\d+)/) || [])[1] || "0", 10);
+    const soldN = parseInt((sold.match(/\((-?\d+)/) || [])[1] || "0", 10);
+    document.getElementById("round").textContent = roundN;
+    document.getElementById("sold").textContent = soldN;
+    document.getElementById("pot").textContent = soldN + " GNOT";
+    const full = soldN >= 10;
+    document.getElementById("stateLine").textContent = full
+      ? "Status: FULL — anyone can call Draw now!"
+      : "Status: open — buy a ticket with `-send 1000000ugnot`.";
+    // Ticket holders: lines like "3. g1..." in the Tickets section.
+    const holders = [...render.matchAll(/^\d+\.\s+(g1[0-9a-z]+)$/gm)].map(m => m[1]);
+    const grid = document.getElementById("ticketGrid");
+    grid.innerHTML = "";
+    for (let i = 0; i < 10; i++) {
+      const d = document.createElement("div");
+      d.className = "ticket " + (holders[i] ? "full" : "empty");
+      d.textContent = holders[i] ? ("#" + (i + 1) + "\n" + holders[i].slice(0, 12) + "…") : ("#" + (i + 1) + "\nempty");
+      grid.appendChild(d);
+    }
+    // Past winners: lines like "Round 0: g1... won 10 GNOT".
+    const wins = [...render.matchAll(/^Round \d+: .*$/gm)].map(m => m[0]);
+    document.getElementById("winners").innerHTML = wins.length
+      ? "<ul>" + wins.map(w => "<li>" + w.replace(/</g, "&lt;") + "</li>").join("") + "</ul>"
+      : "No rounds finished yet.";
+    st.textContent = "Live from Onyx testnet.";
+    document.getElementById("updated").textContent = "Updated " + new Date().toLocaleTimeString();
+  } catch (e) {
+    st.textContent = "Could not reach the testnet RPC (" + e.message + "). The realm itself is live at the gnoweb link below — try Refresh again.";
+  }
+}
+
+document.getElementById("refreshBtn").addEventListener("click", refresh);
+document.querySelectorAll(".copyBtn").forEach(b => b.addEventListener("click", () => {
+  const t = document.getElementById(b.dataset.target).textContent;
+  navigator.clipboard.writeText(t).then(() => { b.textContent = "Copied!"; setTimeout(() => b.textContent = "Copy", 1500); });
+}));
+refresh();
+setInterval(refresh, 20000);
+</script>
+</body>
+</html>
