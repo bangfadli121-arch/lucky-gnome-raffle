@@ -68,7 +68,7 @@ Cek testnet sebelum pilih (9 Des 2026, daftar realm Onyx):
   `filetests/z_0_filetest.gno`, `filetests/z_1_filetest.gno`, `web/index.html`,
   `video/demo.mp4` (+ slide sources bila sudah naik).
 - Deskripsi repo: "Lucky Gnome Raffle — a tavern raffle realm on Gno.land (Onyx testnet). 1 GNOT a ticket, 10 tickets a round, winner takes the pot. Gnome Tavern Hackathon."
-- Verifikasi repo: `git clone` + diff IDENTICAL (TODO sebelum lapor submit — jalankan setelah semua file naik).
+- Verifikasi repo: `git clone` + diff IDENTICAL (setelah semua file naik, termasuk slide sources); sha256 `video/demo.mp4` sama persis (`02f56558…`). HEAD final: `44bd0fb692a33921015eacc447c04b8dfd2512be` (14 commit).
 
 ## 9. Yang BELUM / butuh parent
 
